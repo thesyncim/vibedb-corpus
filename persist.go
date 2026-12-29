@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/thesyncim/vibedb-corpus/internal/rangeidx"
+	"github.com/thesyncim/vibedb-corpus/rangeidx"
 	"github.com/thesyncim/vibetin/tin"
 	"github.com/thesyncim/vibevec/colbert"
 	"github.com/thesyncim/vibevec/hnsw"

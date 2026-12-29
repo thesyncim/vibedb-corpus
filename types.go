@@ -15,7 +15,7 @@ import (
 	"io"
 	"math"
 
-	"github.com/thesyncim/vibedb-corpus/internal/rangeidx"
+	"github.com/thesyncim/vibedb-corpus/rangeidx"
 	"github.com/thesyncim/vibegraph/graph"
 	"github.com/thesyncim/vibetin/tin"
 	"github.com/thesyncim/vibevec/colbert"

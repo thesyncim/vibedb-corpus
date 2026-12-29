@@ -12,11 +12,11 @@ vibedb-corpus/
 ├── deltavec/             SIMD exact flat vector scan over DeltaStack + deterministic top-K merge
 ├── lexstats/             VLXS0001 lexical stats files, BM25/BM25+ SIMD batch kernels, overlays
 ├── manifest/             Crash-safe MANIFEST-<gen>.json + atomic CURRENT pointer, pins & GC
+├── rangeidx/             Zero-alloc SIMD DATERANGE / partitioned bi-temporal index (.vrng)
 ├── recfile/              Immutable VREC0001 sorted binary record files (O(log N) range lookup)
 └── internal/
     ├── corpusio/         Shared 64 KiB-aligned read/write/flatset helpers and error mapping
     ├── memlife/          Bounded typed sync.Pool (vibekit/bufpoison) and allocation lifecycle tracker
-    ├── rangeidx/         Date-range interval index with SIMD scans and partitioned persistence
     ├── storeio/          Minimal read-only sealed mmap, writer file lock, and generation leases
     ├── idxutil/indexfile Atomic temp-file write/sync/rename and counting writer
     └── indexio/          Checksummed buffered reader for persistent range index files
@@ -26,7 +26,7 @@ vibedb-corpus/
 
 `Engine` owns a single live immutable `Snapshot` generation at a time:
 
-1. A writer constructs a generation via `Builder` (or opens a persisted generation via `OpenSnapshot`), attaching any subset of dense (`vibevec/hnsw`), sparse (`vibevec/sparsevec`), full-text (`vibetin/tin`), late-interaction (`vibevec/colbert`), date-range (`internal/rangeidx`), and property-graph (`vibegraph/graph`) readers.
+1. A writer constructs a generation via `Builder` (or opens a persisted generation via `OpenSnapshot`), attaching any subset of dense (`vibevec/hnsw`), sparse (`vibevec/sparsevec`), full-text (`vibetin/tin`), late-interaction (`vibevec/colbert`), date-range (`rangeidx`), and property-graph (`vibegraph/graph`) readers.
 2. `Engine.Publish` atomically swaps in the new generation while enforcing monotonic generation ordering (`ErrStaleGeneration`).
 3. Readers call `Engine.Acquire`, run any number of retrieval and graph-traversal operations against the pinned generation, and `defer snap.Release()`.
 4. `Snapshot` coordinates active readers using a lock-free pin counter (`state` atomic word with closing flag in the sign bit) and optional `storeio.GenerationLeases` so retired generations stay valid until the final reader releases.
@@ -45,6 +45,7 @@ vibedb-corpus/
 | `lexstats` | `VLXS0001` | Aggregate and per-term lexical statistics sealed with checksums; merged via `StatsOverlay` and scored with SIMD `BM25Batch` / `BM25PlusBatch` |
 | `recfile` | `VREC0001` | Sorted binary key-value record files supporting duplicate keys and contiguous zero-alloc `O(log N)` range lookups |
 | `manifest` | `MANIFEST-<gen>.json` | Canonical SHA-256-sealed JSON manifests referencing base segment, ordered non-overlapping deltas, sidecars, shadow bitmaps, and lex stats; atomic `CURRENT` swap under exclusive file lock, reader pins, and reference-set-safe GC |
+| `rangeidx` | `.vrng` | Global and partitioned bi-temporal `DATERANGE` GiST indexes with CRC32C-verified crash-safe persistence |
 | `compact` | `compact/v1` | Deterministic ordinal remapping, delta rebasing, staging, disk-space preflight, orphan temp sweeping, and equivalence verification |
 
 ## Fault Safety & Concurrency

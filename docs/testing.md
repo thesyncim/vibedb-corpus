@@ -35,7 +35,7 @@ Run key benchmarks with Go 1.27 SIMD enabled:
 GOMAXPROCS=2 GOEXPERIMENT=simd go test -run=^$ \
   -bench='BenchmarkBuilderAddDocAndBuild|BenchmarkSearch50kSQ8Dim1024|BenchmarkMergeBaseAndDeltaTopK|BenchmarkBM25Batch4096$|BenchmarkBM25PlusBatch4096$|BenchmarkManifestValidate|BenchmarkParseManifestJSON|BenchmarkNewOrdinalRemap10K|BenchmarkVerifyGraveyard10K|BenchmarkLexSimplex65k_Partitioned_LookupPoint|BenchmarkLexSimplex65k_Global_LookupPoint_SIMD' \
   -benchmem -benchtime=500ms \
-  ./delta ./deltavec ./lexstats ./manifest ./compact ./internal/rangeidx
+  ./delta ./deltavec ./lexstats ./manifest ./compact ./rangeidx
 ```
 
 Measured Apple M4 Max (`darwin/arm64`, Go 1.27, `GOEXPERIMENT=simd`, `GOMAXPROCS=2`) numbers are recorded in the top-level [README.md](../README.md).

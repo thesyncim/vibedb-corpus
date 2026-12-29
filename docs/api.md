@@ -76,3 +76,11 @@
 - `WriteGraveyardFile`, `ReadGraveyardFile`, `GraphLevel`
 - `StagedCompaction`, `StageOptions`, `Preflight`, `SweepOrphanTemps`
 - `VerifyOptions`, `EquivalenceReport`, `Digests`, `SetDigest`
+
+## Package `rangeidx` (`github.com/thesyncim/vibedb-corpus/rangeidx`)
+
+- `DateRange` (`NewDateRange`, `ParseDateRange`, `EmptyRange`, `NegInfDay`, `PosInfDay`, `MinFiniteDay`, `MaxFiniteDay`) — canonical discrete half-open `[Lower, Upper)` day interval with PostgreSQL operator methods (`ContainsPoint`, `ContainsRange`, `ContainedBy`, `Overlaps`, `Adjacent`, `StrictlyLeft`, `StrictlyRight`, `DoesNotExtendLeftOf`, `DoesNotExtendRightOf`, `Intersect`, `Span`, `Union`, `Canonical`, `IsEmpty`, `LowerInf`, `UpperInf`, `String`).
+- `DaysFromDate`, `DateFromDays`, `ParseDate`, `FormatDateAppend`, `FormatAppend`, `SIMDBackend`.
+- `RangeIndex` (`NewRangeIndex`, `NewRangeIndexWithCapacity`, `OpenRangeIndex`, `ReadRangeIndex`) — global unpartitioned SIMD-accelerated SoA block-max `DATERANGE` GiST index (`Insert`, `Update`, `Delete`, `Get`, `Contains`, `Len`, `Compact`, `LookupPointInto`, `LookupOverlapInto`, `LookupContainsRangeInto`, `LookupContainedByInto`, `LookupAdjacentInto`, `WriteTo`, `SaveToFile`, `Save`).
+- `PartitionedRangeIndex` (`NewPartitionedRangeIndex`, `NewPartitionedRangeIndexWithCapacity`, `OpenPartitionedRangeIndex`, `ReadPartitionedRangeIndex`) — partitioned bi-temporal `btree_gist` index enforcing `EXCLUDE USING gist (partition_key WITH =, valid_range WITH &&)` (`CheckExclude`, `Insert`, `InsertChecked`, `UpsertChecked`, `Update`, `Delete`, `Get`, `Len`, `PartitionCount`, `Compact`, `LookupPointInto`, `LookupOverlapInto`, `LookupContainsRangeInto`, `LookupContainedByInto`, `LookupAdjacentInto`, `WriteTo`, `SaveToFile`, `Save`).
+- `ExclusionViolationError` (`SQLStateExclusionViolation` = `"23P01"`), `Verify`, `VerifyFile`, and sentinel errors (`ErrInvalidDateRange`, `ErrInvalidDate`, `ErrInvertedRange`, `ErrDateOutOfRange`, `ErrNonContiguousUnion`, `ErrDuplicateDocID`, `ErrNotFound`, `ErrCorruptFile`, `ErrUnsupportedVer`, `ErrWrongIndexKind`).

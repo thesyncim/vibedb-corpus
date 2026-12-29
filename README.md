@@ -23,10 +23,10 @@ Built on [`vibekit`](https://github.com/thesyncim/vibekit), [`vibemem`](https://
 | [`manifest`](manifest/) | Crash-safe `MANIFEST-<gen>.json` + atomic `CURRENT` pointer, SHA-256 artifact pinning, reader pins, rollback, and GC |
 | [`recfile`](recfile/) | Immutable `VREC0001` sorted binary record files supporting duplicate keys and contiguous `O(log N)` range lookups |
 | [`compact`](compact/) | Deterministic ordinal remapping, delta rebasing, graveyard verification, disk-space preflight, staging, and equivalence verification |
+| [`rangeidx`](rangeidx/) | Zero-allocation, SIMD-accelerated bi-temporal `DATERANGE` / discrete interval index (`RangeIndex`, `PartitionedRangeIndex`) with crash-safe `.vrng` persistence |
 
 Internal support packages under `internal/`:
 - `internal/corpusio` — shared read/write/flatset helpers and error mapping
-- `internal/rangeidx` — date-range interval index with SIMD scans and partitioned persistence
 - `internal/storeio` — minimal self-contained read-only sealed mmap, writer file lock, and generation leases
 - `internal/memlife` — bounded typed `sync.Pool` (`vibekit/bufpoison`) and allocation lifecycle tracker
 - `internal/idxutil/indexfile` — atomic temp-file write/sync/rename and counting writer
