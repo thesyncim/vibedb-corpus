@@ -73,6 +73,10 @@ type DictBSIScratch struct {
 	dictMap  bytemap.Table[int32]
 	unique   [][]byte
 	bsiBuf   []byte
+	baseRaw  []byte
+	baseView RoaringView
+	addIDs   []uint32
+	remIDs   []uint32
 }
 
 // DictBSIView is a zero-copy, pointer-free validated view over a VBD1 block.
@@ -753,4 +757,166 @@ func sumChunkBM128(cur, aggEBM []byte, aggMin int64, aggPtrs [][]byte) (sum int6
 		return 0, true, false
 	}
 	return res, true, true
+}
+
+// FilterIDsWithExceptionsInto evaluates membership in matchIDs (sorted
+// ascending dictionary IDs) while patching sparse per-row overrides encoded as
+// packed little-endian (rowID uint32, code uint32) pairs in excRaw (sorted by
+// rowID ascending; code == targetCode sets the row, any other code clears it).
+// For single-chunk blocks (<= 65,536 rows), it runs a zero-CRC32C 8 KiB
+// chunk-bitmap fast path and emits one finalized VRP1 posting list.
+// Allocates 0 B/op, 0 allocs/op warm.
+func (v *DictBSIView) FilterIDsWithExceptionsInto(
+	dst []byte,
+	rows uint32,
+	matchIDs []int64,
+	targetCode uint32,
+	excRaw []byte,
+	mask *RoaringView,
+	sc *DictBSIScratch,
+) ([]byte, error) {
+	if len(excRaw)%8 != 0 {
+		return dst, ErrVBD1Corrupt
+	}
+	if v == nil || v.card == 0 || rows == 0 {
+		return finalizeVRP1(dst, 0, 0, nil, nil), nil
+	}
+	if sc == nil {
+		sc = &DictBSIScratch{}
+	}
+	excCount := len(excRaw) / 8
+
+	// Fast path: single chunk (<= 65,536 rows) runs pure zero-CRC32C 8 KiB
+	// chunk bitmaps and patches add/remove overrides directly in place before
+	// encoding the single final VRP1 output.
+	if v.bsi.ebm.Chunks() == 1 && rows <= 65536 && (mask == nil || mask.Chunks() <= 1) {
+		key, eKind, eCard, eCount, eData := v.bsi.ebm.chunkMeta(0)
+		rp := &sc.BSI.rp
+		var root []byte
+		if mask != nil {
+			mBM := resolveChunkBM(&sc.maskBM, mask, key, &rp.arrBuf)
+			if mBM == nil {
+				return finalizeVRP1(dst, 0, 0, nil, nil), nil
+			}
+			eBM := fillChunkBM(&sc.rootBM, eKind, eCard, eCount, eData, &rp.arrBuf)
+			if rpBitmapAndInto(sc.rootBM[:], eBM, mBM) > 0 {
+				root = sc.rootBM[:]
+			}
+		} else {
+			root = fillChunkBM(&sc.rootBM, eKind, eCard, eCount, eData, &rp.arrBuf)
+		}
+		clear(sc.outBM[:])
+		if len(matchIDs) > 0 && root != nil {
+			bw := v.bsi.BitWidth()
+			minU := uint64(v.bsi.MinBound())
+			keys := sc.inKeys[:0]
+			for _, id := range matchIDs {
+				keys = append(keys, uint64(id)-minU)
+			}
+			sc.inKeys = keys
+			sc.ensureSliceBMs(bw, false)
+			for b := range bw {
+				sc.grpPtrs[b] = resolveChunkBM(&sc.grpBM[b], &v.bsi.slices[b], key, &rp.arrBuf)
+			}
+			hasAny := false
+			inChunkBMRecurse(keys, root, bw-1, sc.grpPtrs, sc.lvlBM, &sc.outBM, &hasAny)
+		}
+		baseLo := uint32(key) << 16
+		baseHi := baseLo + 65536
+		for i := range excCount {
+			id := binary.LittleEndian.Uint32(excRaw[i*8 : i*8+4])
+			if id < baseLo || id >= baseHi {
+				continue
+			}
+			if mask != nil && !mask.Contains(id) {
+				continue
+			}
+			cb := binary.LittleEndian.Uint32(excRaw[i*8+4 : i*8+8])
+			local := id - baseLo
+			if cb == targetCode {
+				sc.outBM[local>>3] |= 1 << uint(local&7)
+			} else {
+				sc.outBM[local>>3] &^= 1 << uint(local&7)
+			}
+		}
+		cnt := rpBitmapPopCount(sc.outBM[:])
+		if cnt == 0 {
+			return finalizeVRP1(dst, 0, 0, nil, nil), nil
+		}
+		rp.ensureBuilder()
+		rp.dirBuf = rp.dirBuf[:0]
+		rp.payloadBuf = rp.payloadBuf[:0]
+		rp.emitOptimalFromBitmap(key, sc.outBM[:], cnt)
+		return finalizeVRP1(dst, 1, uint64(cnt), rp.dirBuf, rp.payloadBuf), nil
+	}
+
+	var baseView *RoaringView
+	if len(matchIDs) > 0 {
+		sc.baseRaw = v.inIDsChunkBMInto(sc.baseRaw[:0], matchIDs, mask, sc)
+		if err := openVRP1TrustedInto(sc.baseRaw, &sc.baseView); err != nil {
+			return dst, err
+		}
+		baseView = &sc.baseView
+	}
+
+	if excCount == 0 {
+		if baseView == nil {
+			return finalizeVRP1(dst, 0, 0, nil, nil), nil
+		}
+		return append(dst, baseView.Raw()...), nil
+	}
+
+	sc.addIDs = sc.addIDs[:0]
+	sc.remIDs = sc.remIDs[:0]
+	for i := range excCount {
+		id := binary.LittleEndian.Uint32(excRaw[i*8 : i*8+4])
+		cb := binary.LittleEndian.Uint32(excRaw[i*8+4 : i*8+8])
+		if mask != nil && !mask.Contains(id) {
+			continue
+		}
+		if cb == targetCode {
+			sc.addIDs = append(sc.addIDs, id)
+		} else {
+			sc.remIDs = append(sc.remIDs, id)
+		}
+	}
+
+	bsi := &sc.BSI
+	rp := &bsi.rp
+	if len(sc.remIDs) > 0 && baseView != nil && baseView.Count() > 0 {
+		var err error
+		bsi.ppA, err = BuildVRP1Into(bsi.ppA[:0], sc.remIDs, rp)
+		if err != nil {
+			return dst, err
+		}
+		if err := openVRP1TrustedInto(bsi.ppA, &bsi.vA); err != nil {
+			return dst, err
+		}
+		bsi.ppB, err = AndNotInto(bsi.ppB[:0], baseView, &bsi.vA, rp)
+		if err != nil {
+			return dst, err
+		}
+		if err := openVRP1TrustedInto(bsi.ppB, &bsi.vB); err != nil {
+			return dst, err
+		}
+		baseView = &bsi.vB
+	}
+	if len(sc.addIDs) > 0 {
+		var err error
+		bsi.ppA, err = BuildVRP1Into(bsi.ppA[:0], sc.addIDs, rp)
+		if err != nil {
+			return dst, err
+		}
+		if err := openVRP1TrustedInto(bsi.ppA, &bsi.vA); err != nil {
+			return dst, err
+		}
+		if baseView == nil || baseView.Count() == 0 {
+			return append(dst, bsi.vA.Raw()...), nil
+		}
+		return OrInto(dst, baseView, &bsi.vA, rp)
+	}
+	if baseView == nil {
+		return finalizeVRP1(dst, 0, 0, nil, nil), nil
+	}
+	return append(dst, baseView.Raw()...), nil
 }

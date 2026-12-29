@@ -17,6 +17,9 @@ const (
 	vsk1TTHdrLen    = 32
 	vsk1TTCRCOffset = 28
 
+	// VTT1HeaderLen is the byte length of a standalone VTT1 filter trailer header.
+	VTT1HeaderLen = vsk1TTHdrLen
+
 	// VSK1TokenMinLen is the minimum ASCII alphanumeric/underscore token length
 	// indexed by VSK1FilterTokenFuse8.
 	VSK1TokenMinLen = 2
@@ -92,6 +95,10 @@ func vsk1TextHasFoldToASCII(s []byte) bool {
 	return false
 }
 
+// TextHasFoldToASCII reports whether s contains any non-ASCII UTF-8 rune that
+// Unicode simple-folds to an ASCII byte (< 0x80).
+func TextHasFoldToASCII(s []byte) bool { return vsk1TextHasFoldToASCII(s) }
+
 func vsk1HashTokenLower(b []byte) (uint64, bool) {
 	if len(b) < VSK1TokenMinLen {
 		return 0, false
@@ -141,11 +148,31 @@ func vsk1AppendValueTokenHashes(dst []uint64, s []byte) []uint64 {
 	return dst
 }
 
+// AppendValueTokenHashes appends lowercased ASCII token hashes extracted from s to dst.
+func AppendValueTokenHashes(dst []uint64, s []byte) []uint64 {
+	return vsk1AppendValueTokenHashes(dst, s)
+}
+
 func vsk1AppendValueTrigramHashes(dst []uint64, s []byte) []uint64 {
 	for i := 0; i+2 < len(s); i++ {
 		dst = append(dst, vsk1HashTrigramLower(s[i], s[i+1], s[i+2]))
 	}
 	return dst
+}
+
+// AppendValueTrigramHashes appends lowercased 3-byte trigram hashes extracted from s to dst.
+func AppendValueTrigramHashes(dst []uint64, s []byte) []uint64 {
+	return vsk1AppendValueTrigramHashes(dst, s)
+}
+
+// BuildFuse8Filter deduplicates hashes and builds an 8-bit Binary-Fuse3 filter
+// using sc for zero-alloc warm reuse.
+func BuildFuse8Filter(
+	hashes []uint64,
+	seedBase uint32,
+	sc *VSK1TokenScratch,
+) (fp []uint8, segLen uint32, segCount uint16, seed uint32, ok bool) {
+	return vsk1BuildFuse8Filter(hashes, seedBase, sc)
 }
 
 func vsk1BuildFuse8Filter(
@@ -694,6 +721,15 @@ func EncodeTokenTrigramFilterInto(
 
 	finalizeVTT1Header(dst, start, flags, tokSegLen, tokSegCount, tokSeed, triSegLen, triSegCount, triSeed)
 	return dst, nil
+}
+
+// FinalizeVTT1Header writes the VTT1 trailer header and Castagnoli CRC32C at dst[start:].
+func FinalizeVTT1Header(
+	dst []byte, start int, flags uint8,
+	tokSegLen uint32, tokSegCount uint16, tokSeed uint32,
+	triSegLen uint32, triSegCount uint16, triSeed uint32,
+) {
+	finalizeVTT1Header(dst, start, flags, tokSegLen, tokSegCount, tokSeed, triSegLen, triSegCount, triSeed)
 }
 
 func finalizeVTT1Header(

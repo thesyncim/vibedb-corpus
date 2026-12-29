@@ -249,6 +249,11 @@ func appendVRP1Dir(dst []byte, key uint16, kind RoaringKind, cardMinus1, elemCou
 	return append(dst, e[:]...)
 }
 
+// EmptyVRP1Into appends a valid, CRC32C-protected empty VRP1 posting list to dst.
+func EmptyVRP1Into(dst []byte) []byte {
+	return finalizeVRP1(dst, 0, 0, nil, nil)
+}
+
 func finalizeVRP1(dst []byte, chunkCount uint32, totalCard uint64, dir, payload []byte) []byte {
 	start := len(dst)
 	var hdr [vrpHdrLen]byte

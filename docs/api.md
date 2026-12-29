@@ -95,10 +95,10 @@
 
 ## Package `postings` (`github.com/thesyncim/vibedb-corpus/postings`)
 
-- `RoaringView` / `RoaringScratch` / `RoaringKind` (`BuildVRP1Into`, `OpenVRP1Into`, `ErrVRP1Corrupt`) — zero-copy, fail-closed `VRP1` hybrid Array/Bitmap/Run/Elias-Fano posting list format with Castagnoli CRC32C verification.
+- `RoaringView` / `RoaringScratch` / `RoaringKind` (`BuildVRP1Into`, `EmptyVRP1Into`, `OpenVRP1Into`, `ErrVRP1Corrupt`) — zero-copy, fail-closed `VRP1` hybrid Array/Bitmap/Run/Elias-Fano posting list format with Castagnoli CRC32C verification.
 - SIMD set algebra: `CountAnd`, `AndInto`, `OrInto`, `AndNotInto`, `IntersectManyInto`, `UnionManyInto`.
 - `BSIView` / `BSIScratch` (`BuildBSIInto`, `OpenBSIInto`, `ErrBSI1Corrupt`) — `BSI1` bit-sliced integer index supporting range, equality, OLAP aggregates, and top-K (`BSITopKEntry`, `BSITopKScratch`).
-- `DictBSIView` / `DictBSIScratch` (`BuildDictBSIInto`, `BuildDictBSIFromStringsInto`, `OpenVBD1Into`, `DefaultDictBSIMaxCard`, `ErrVBD1Corrupt`, `ErrVBD1HighCard`) — `VBD1` dictionary-encoded string BSI.
+- `DictBSIView` / `DictBSIScratch` (`BuildDictBSIInto`, `BuildDictBSIFromStringsInto`, `OpenVBD1Into`, `DefaultDictBSIMaxCard`, `ErrVBD1Corrupt`, `ErrVBD1HighCard`) — `VBD1` dictionary-encoded string BSI with `FilterIDsWithExceptionsInto` for zero-alloc override-patched predicates.
 - Compound predicates: `CompoundDictOp`, `CompoundDictPred`, `CompoundIntPred`, `CompoundCountSum`, `CompoundCountDistinct`.
 
 ## Package `zonemap` (`github.com/thesyncim/vibedb-corpus/zonemap`)
@@ -112,4 +112,4 @@
 ## Package `smartskip` (`github.com/thesyncim/vibedb-corpus/smartskip`)
 
 - `VSK1Builder` / `VSK1View` / `VSK1Config` / `VSK1LeafInput` / `VSK1ColInput` / `VSK1FilterKind` (`NewVSK1Builder`, `OpenVSK1ZeroCopy`, `VSK1FlagHilbert`, `VSK1ColHasNull`, `ErrVSK1Corrupt`) — `VSK1` multi-column smart skip index using Morton/Hilbert curves and per-column filters.
-- Token/trigram skip filters: `VSK1TokenScratch`, `VSK1TokenTrigramView`, `VSK1TokenMinLen`, `EncodeTokenTrigramFilterInto`, `DecodeTokenTrigramFilter`, `TokenTrigramMayContainTokens`, `TokenTrigramMayContainTrigrams`, `TokenTrigramMayContainLike`.
+- Token/trigram skip filters: `VSK1TokenScratch`, `VSK1TokenTrigramView`, `VSK1TokenMinLen`, `VTT1HeaderLen`, `EncodeTokenTrigramFilterInto`, `DecodeTokenTrigramFilter`, `TextHasFoldToASCII`, `AppendValueTokenHashes`, `AppendValueTrigramHashes`, `BuildFuse8Filter`, `FinalizeVTT1Header`, `TokenTrigramMayContainTokens`, `TokenTrigramMayContainTrigrams`, `TokenTrigramMayContainLike`.

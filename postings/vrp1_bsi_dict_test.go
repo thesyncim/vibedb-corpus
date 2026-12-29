@@ -372,3 +372,110 @@ func FuzzVRP1BSIDict(f *testing.F) {
 		}
 	})
 }
+
+func TestFilterIDsWithExceptionsInto(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rows int
+	}{
+		{"single_chunk", 256},
+		{"multi_chunk", 70000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			vals := make([][]byte, tc.rows)
+			valid := make([]bool, tc.rows)
+			dict := [][]byte{[]byte("a"), []byte("b"), []byte("c"), []byte("d")}
+			for i := range tc.rows {
+				if i%17 == 0 {
+					continue
+				}
+				vals[i] = dict[i%len(dict)]
+				valid[i] = true
+			}
+			var sc DictBSIScratch
+			raw, err := BuildDictBSIInto(nil, vals, valid, 0, &sc)
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			var v DictBSIView
+			if err := OpenVBD1Into(raw, &v); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			const targetCode = uint32(7)
+			matchIDs := []int64{1, 3} // "b", "d"
+			// Add override on a NULL row (0) and non-match row (4), remove on match row (1).
+			excRows := []struct {
+				id uint32
+				cb uint32
+			}{
+				{0, targetCode},
+				{1, targetCode + 1},
+				{4, targetCode},
+				{uint32(tc.rows - 1), targetCode},
+			}
+			excRaw := make([]byte, len(excRows)*8)
+			excMap := make(map[uint32]uint32, len(excRows))
+			for i, e := range excRows {
+				binary.LittleEndian.PutUint32(excRaw[i*8:], e.id)
+				binary.LittleEndian.PutUint32(excRaw[i*8+4:], e.cb)
+				excMap[e.id] = e.cb
+			}
+			var maskIDs []uint32
+			for i := 0; i < tc.rows; i += 2 {
+				maskIDs = append(maskIDs, uint32(i))
+			}
+			maskRaw, err := BuildVRP1Into(nil, maskIDs, &sc.BSI.rp)
+			if err != nil {
+				t.Fatalf("build mask: %v", err)
+			}
+			var maskView RoaringView
+			if err := OpenVRP1Into(maskRaw, &maskView); err != nil {
+				t.Fatalf("open mask: %v", err)
+			}
+
+			for _, withMask := range []bool{false, true} {
+				var mask *RoaringView
+				if withMask {
+					mask = &maskView
+				}
+				var dst []byte
+				dst, err = v.FilterIDsWithExceptionsInto(dst[:0], uint32(tc.rows), matchIDs, targetCode, excRaw, mask, &sc)
+				if err != nil {
+					t.Fatalf("FilterIDsWithExceptionsInto(mask=%v): %v", withMask, err)
+				}
+				got := collectVRP1IDs(t, dst)
+				var want []uint32
+				for i := range tc.rows {
+					id := uint32(i)
+					if withMask && i%2 != 0 {
+						continue
+					}
+					if cb, ok := excMap[id]; ok {
+						if cb == targetCode {
+							want = append(want, id)
+						}
+						continue
+					}
+					if valid[i] && (i%len(dict) == 1 || i%len(dict) == 3) {
+						want = append(want, id)
+					}
+				}
+				if !slices.Equal(got, want) {
+					t.Fatalf("mask=%v: got %d ids, want %d ids", withMask, len(got), len(want))
+				}
+				if allocs := testing.AllocsPerRun(20, func() {
+					dst, err = v.FilterIDsWithExceptionsInto(dst[:0], uint32(tc.rows), matchIDs, targetCode, excRaw, mask, &sc)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}); allocs != 0 {
+					t.Fatalf("mask=%v: got %.2f allocs/run, want 0", withMask, allocs)
+				}
+			}
+
+			if _, err := v.FilterIDsWithExceptionsInto(nil, uint32(tc.rows), matchIDs, targetCode, excRaw[:3], nil, &sc); !errors.Is(err, ErrVBD1Corrupt) {
+				t.Fatalf("expected ErrVBD1Corrupt for truncated excRaw, got %v", err)
+			}
+		})
+	}
+}
