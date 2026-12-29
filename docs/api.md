@@ -84,3 +84,32 @@
 - `RangeIndex` (`NewRangeIndex`, `NewRangeIndexWithCapacity`, `OpenRangeIndex`, `ReadRangeIndex`) — global unpartitioned SIMD-accelerated SoA block-max `DATERANGE` GiST index (`Insert`, `Update`, `Delete`, `Get`, `Contains`, `Len`, `Compact`, `LookupPointInto`, `LookupOverlapInto`, `LookupContainsRangeInto`, `LookupContainedByInto`, `LookupAdjacentInto`, `WriteTo`, `SaveToFile`, `Save`).
 - `PartitionedRangeIndex` (`NewPartitionedRangeIndex`, `NewPartitionedRangeIndexWithCapacity`, `OpenPartitionedRangeIndex`, `ReadPartitionedRangeIndex`) — partitioned bi-temporal `btree_gist` index enforcing `EXCLUDE USING gist (partition_key WITH =, valid_range WITH &&)` (`CheckExclude`, `Insert`, `InsertChecked`, `UpsertChecked`, `Update`, `Delete`, `Get`, `Len`, `PartitionCount`, `Compact`, `LookupPointInto`, `LookupOverlapInto`, `LookupContainsRangeInto`, `LookupContainedByInto`, `LookupAdjacentInto`, `WriteTo`, `SaveToFile`, `Save`).
 - `ExclusionViolationError` (`SQLStateExclusionViolation` = `"23P01"`), `Verify`, `VerifyFile`, and sentinel errors (`ErrInvalidDateRange`, `ErrInvalidDate`, `ErrInvertedRange`, `ErrDateOutOfRange`, `ErrNonContiguousUnion`, `ErrDuplicateDocID`, `ErrNotFound`, `ErrCorruptFile`, `ErrUnsupportedVer`, `ErrWrongIndexKind`).
+
+## Package `index` (`github.com/thesyncim/vibedb-corpus/index`)
+
+- `ART` (`NewART`) — adaptive radix tree with SWAR node search and zero-allocation warm operations (`ErrARTOverflow`).
+- `BinaryFuse8` / `BinaryFuse16` (`BuildBinaryFuse8`, `OpenBinaryFuse8`, `BuildBinaryFuse16`, `OpenBinaryFuse16`, `BinaryFuseScratch`) — static probabilistic membership filters with CRC32C-verified wire codecs.
+- `EliasFano` (`BuildEliasFano`, `UnmarshalEliasFano`, `IntersectInto`) — monotone sequence encoding with fast rank/select and multi-list intersection.
+- `LearnedCDF` (`BuildLearnedCDF`, `BuildLearnedCDFInt64`, `OpenLCI1`, `Int64ToOrderKey`, `OrderKeyToInt64`) — `LCI1` piecewise-linear learned range predictor with fail-closed serialization.
+- `TrigramIndex` (`BuildTrigramIndex`, `OpenTRG1`, `TrigramScratch`, `ErrTrigramCorrupt`) — `TRG1` roaring-backed substring trigram index built on `vibekit/bitmap`.
+
+## Package `postings` (`github.com/thesyncim/vibedb-corpus/postings`)
+
+- `RoaringView` / `RoaringScratch` / `RoaringKind` (`BuildVRP1Into`, `OpenVRP1Into`, `ErrVRP1Corrupt`) — zero-copy, fail-closed `VRP1` hybrid Array/Bitmap/Run/Elias-Fano posting list format with Castagnoli CRC32C verification.
+- SIMD set algebra: `CountAnd`, `AndInto`, `OrInto`, `AndNotInto`, `IntersectManyInto`, `UnionManyInto`.
+- `BSIView` / `BSIScratch` (`BuildBSIInto`, `OpenBSIInto`, `ErrBSI1Corrupt`) — `BSI1` bit-sliced integer index supporting range, equality, OLAP aggregates, and top-K (`BSITopKEntry`, `BSITopKScratch`).
+- `DictBSIView` / `DictBSIScratch` (`BuildDictBSIInto`, `BuildDictBSIFromStringsInto`, `OpenVBD1Into`, `DefaultDictBSIMaxCard`, `ErrVBD1Corrupt`, `ErrVBD1HighCard`) — `VBD1` dictionary-encoded string BSI.
+- Compound predicates: `CompoundDictOp`, `CompoundDictPred`, `CompoundIntPred`, `CompoundCountSum`, `CompoundCountDistinct`.
+
+## Package `zonemap` (`github.com/thesyncim/vibedb-corpus/zonemap`)
+
+- `LeafZone` / `LeafZoneBuilder` / `LeafZoneKind` (`LeafZoneSize` = 24, `LeafZoneFlagPresent`, `DecodeLeafZone`) — fixed 24-byte min/max/64-bit Bloom zone summaries for integer and byte-prefix columns.
+- `UnifiedIntegerOrder` (`UnifiedIntegerLess`, `UnifiedIntegerLessEqual`, `UnifiedIntegerGreater`, `UnifiedIntegerGreaterEqual`) — ordered signed-integer predicate enum.
+- Batch SIMD filtering: `FilterLeafZonesIntRange`, `FilterLeafZonesIntEq` (`amd64`/`arm64` + scalar fallback).
+- `LeafZoneTable` / `LeafZoneColSpec` (`NewLeafZoneTable`, `DecodeVZM1Into`, `ErrLeafZoneCorrupt`) — `VZM1` columnar zone-map table.
+- Boolean expression pruning: `LeafZonePruner`, `LeafZoneExpr`, `LeafZoneOp`, `ZoneAnd`, `ZoneOr`, `ZoneIntEq`, `ZoneIntBetween`, `ZoneIntRange`, `ZoneIntLt`, `ZoneIntLe`, `ZoneIntGt`, `ZoneIntGe`, `ZoneIntIn`, `ZoneBytesEq`, `ZoneBytesRange`, `ZoneBytesIn`, `ZoneIsNull`, `ZoneNotNull`.
+
+## Package `smartskip` (`github.com/thesyncim/vibedb-corpus/smartskip`)
+
+- `VSK1Builder` / `VSK1View` / `VSK1Config` / `VSK1LeafInput` / `VSK1ColInput` / `VSK1FilterKind` (`NewVSK1Builder`, `OpenVSK1ZeroCopy`, `VSK1FlagHilbert`, `VSK1ColHasNull`, `ErrVSK1Corrupt`) — `VSK1` multi-column smart skip index using Morton/Hilbert curves and per-column filters.
+- Token/trigram skip filters: `VSK1TokenScratch`, `VSK1TokenTrigramView`, `VSK1TokenMinLen`, `EncodeTokenTrigramFilterInto`, `DecodeTokenTrigramFilter`, `TokenTrigramMayContainTokens`, `TokenTrigramMayContainTrigrams`, `TokenTrigramMayContainLike`.

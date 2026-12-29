@@ -25,6 +25,9 @@ go test -run=^$ -fuzz=FuzzDecodeHeader -fuzztime=2s ./recfile
 go test -run=^$ -fuzz=FuzzOpenBytes -fuzztime=2s ./recfile
 go test -run=^$ -fuzz=FuzzDecodeStats -fuzztime=2s ./lexstats
 go test -run=^$ -fuzz=FuzzMergeStats -fuzztime=2s ./lexstats
+go test -run=^$ -fuzz=FuzzRoaringPostings -fuzztime=2s ./postings
+go test -run=^$ -fuzz=FuzzVRP1BSI -fuzztime=2s ./postings
+go test -run=^$ -fuzz=FuzzLeafZoneTableVZM1 -fuzztime=2s ./zonemap
 ```
 
 ## Benchmarks

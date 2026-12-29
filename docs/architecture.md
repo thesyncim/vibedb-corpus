@@ -10,10 +10,14 @@ vibedb-corpus/
 ├── compact/              Offline base/delta compaction, ordinal remapping, rebase & verification
 ├── delta/                Immutable VDELTA01 delta segments and stacked overlay views
 ├── deltavec/             SIMD exact flat vector scan over DeltaStack + deterministic top-K merge
+├── index/                SWAR ART, BinaryFuse8/16, Elias-Fano, LearnedCDF (LCI1), TrigramIndex (TRG1)
 ├── lexstats/             VLXS0001 lexical stats files, BM25/BM25+ SIMD batch kernels, overlays
 ├── manifest/             Crash-safe MANIFEST-<gen>.json + atomic CURRENT pointer, pins & GC
+├── postings/             VRP1 hybrid Roaring/Run/EF posting lists + BSI1/VBD1 bit-sliced indexes
 ├── rangeidx/             Zero-alloc SIMD DATERANGE / partitioned bi-temporal index (.vrng)
 ├── recfile/              Immutable VREC0001 sorted binary record files (O(log N) range lookup)
+├── smartskip/            VSK1 multi-column smart skip index (Morton/Hilbert + token/trigram filters)
+└── zonemap/              24-byte LeafZone summaries + VZM1 table with SIMD boolean pruning
 └── internal/
     ├── corpusio/         Shared 64 KiB-aligned read/write/flatset helpers and error mapping
     ├── memlife/          Bounded typed sync.Pool (vibekit/bufpoison) and allocation lifecycle tracker
@@ -46,6 +50,10 @@ vibedb-corpus/
 | `recfile` | `VREC0001` | Sorted binary key-value record files supporting duplicate keys and contiguous zero-alloc `O(log N)` range lookups |
 | `manifest` | `MANIFEST-<gen>.json` | Canonical SHA-256-sealed JSON manifests referencing base segment, ordered non-overlapping deltas, sidecars, shadow bitmaps, and lex stats; atomic `CURRENT` swap under exclusive file lock, reader pins, and reference-set-safe GC |
 | `rangeidx` | `.vrng` | Global and partitioned bi-temporal `DATERANGE` GiST indexes with CRC32C-verified crash-safe persistence |
+| `index` | `LCI1`, `TRG1` | Piecewise-linear learned CDF index, roaring-backed trigram substring index, plus in-memory/wire `ART`, `BinaryFuse8`/`16`, and `EliasFano` primitives |
+| `postings` | `VRP1`, `BSI1`, `VBD1` | Zero-copy hybrid Array/Bitmap/Run/Elias-Fano posting lists and bit-sliced integer/dictionary indexes with SIMD set ops, OLAP aggregates, and top-K |
+| `zonemap` | `VZM1` | Columnar 24-byte min/max/Bloom zone-map tables with SIMD-accelerated boolean expression pruning |
+| `smartskip` | `VSK1` | Multi-column smart skip index using Morton/Hilbert curves, per-column filters, and token/trigram Bloom filters |
 | `compact` | `compact/v1` | Deterministic ordinal remapping, delta rebasing, staging, disk-space preflight, orphan temp sweeping, and equivalence verification |
 
 ## Fault Safety & Concurrency

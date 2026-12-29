@@ -24,6 +24,10 @@ Built on [`vibekit`](https://github.com/thesyncim/vibekit), [`vibemem`](https://
 | [`recfile`](recfile/) | Immutable `VREC0001` sorted binary record files supporting duplicate keys and contiguous `O(log N)` range lookups |
 | [`compact`](compact/) | Deterministic ordinal remapping, delta rebasing, graveyard verification, disk-space preflight, staging, and equivalence verification |
 | [`rangeidx`](rangeidx/) | Zero-allocation, SIMD-accelerated bi-temporal `DATERANGE` / discrete interval index (`RangeIndex`, `PartitionedRangeIndex`) with crash-safe `.vrng` persistence |
+| [`index`](index/) | Zero-allocation in-memory and wire-serializable index primitives: SWAR `ART`, `BinaryFuse8`/`BinaryFuse16` filters, `EliasFano` monotone sequences with intersection, `LearnedCDF` (`LCI1`), and `TrigramIndex` (`TRG1`) |
+| [`postings`](postings/) | Zero-copy, fail-closed `VRP1` hybrid Roaring/Run/Elias-Fano posting lists with SIMD set operations, plus `BSI1`/`VBD1` bit-sliced integer/dictionary indexes with compound predicates, OLAP aggregates, and top-K |
+| [`zonemap`](zonemap/) | Fixed 24-byte `LeafZone` min/max/Bloom summaries and `VZM1` columnar `LeafZoneTable` with SIMD-accelerated boolean expression pruning (`amd64`/`arm64` + scalar fallback) |
+| [`smartskip`](smartskip/) | `VSK1` multi-column smart skip index using Morton/Hilbert space-filling curves, per-column filters, and case-folded token/trigram Bloom filters for `LIKE` pruning |
 
 Internal support packages under `internal/`:
 - `internal/corpusio` — shared read/write/flatset helpers and error mapping
