@@ -297,6 +297,93 @@ func TestVSK1FailClosedCorruption(t *testing.T) {
 	}
 }
 
+func TestVSK1HilbertBBoxAndCoordBounds(t *testing.T) {
+	// 2D non-monotonic Hilbert leaf: box [0..3]x[1..2] contains interior points
+	// outside the corner codes [min(corners), max(corners)].
+	b2, err := NewVSK1Builder(VSK1Config{NumCols: 1, BBoxDims: 2, Hilbert: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b2.AddLeaf(VSK1LeafInput{
+		RowCount: 100,
+		MinCoord: [3]uint32{0, 1},
+		MaxCoord: [3]uint32{3, 2},
+		Cols:     []VSK1ColInput{{FilterBits: 0, Ints: []int64{1}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw2, err := b2.MarshalAppend(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := OpenVSK1ZeroCopy(raw2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for x := uint32(0); x <= 3; x++ {
+		for y := uint32(1); y <= 2; y++ {
+			c := hilbertEncode2D(x, y)
+			if !v2.MayOverlapCurveRange(0, c, c) {
+				t.Fatalf("2D Hilbert false negative for (%d,%d) code=%d", x, y, c)
+			}
+		}
+	}
+
+	// 3D: reject out-of-range coordinates (> vsk1MaxCoord3D) and inverted boxes,
+	// and verify zero false negatives across a non-monotonic 3D box.
+	for _, hilbert := range []bool{false, true} {
+		b3, err := NewVSK1Builder(VSK1Config{NumCols: 1, BBoxDims: 3, Hilbert: hilbert})
+		if err != nil {
+			t.Fatal(err)
+		}
+		badLeaves := []VSK1LeafInput{
+			{RowCount: 1, MinCoord: [3]uint32{vsk1MaxCoord3D + 1, 0, 0}, MaxCoord: [3]uint32{vsk1MaxCoord3D + 1, 0, 0}, Cols: []VSK1ColInput{{}}},
+			{RowCount: 1, MinCoord: [3]uint32{0, 0, 0}, MaxCoord: [3]uint32{0, vsk1MaxCoord3D + 1, 0}, Cols: []VSK1ColInput{{}}},
+			{RowCount: 1, MinCoord: [3]uint32{0, 0, 0}, MaxCoord: [3]uint32{0, 0, vsk1MaxCoord3D + 1}, Cols: []VSK1ColInput{{}}},
+			{RowCount: 1, MinCoord: [3]uint32{5, 0, 0}, MaxCoord: [3]uint32{4, 0, 0}, Cols: []VSK1ColInput{{}}},
+		}
+		for i, bad := range badLeaves {
+			if err := b3.AddLeaf(bad); err == nil {
+				t.Fatalf("hilbert=%v badLeaves[%d]: expected error", hilbert, i)
+			}
+		}
+		if err := b3.AddLeaf(VSK1LeafInput{
+			RowCount: 100,
+			MinCoord: [3]uint32{0, 1, 1},
+			MaxCoord: [3]uint32{3, 2, 3},
+			Cols:     []VSK1ColInput{{FilterBits: 0, Ints: []int64{1}}},
+		}); err != nil {
+			t.Fatalf("hilbert=%v valid leaf after errors: %v", hilbert, err)
+		}
+		raw3, err := b3.MarshalAppend(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v3, err := OpenVSK1ZeroCopy(raw3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v3.NumLeaves() != 1 {
+			t.Fatalf("hilbert=%v NumLeaves=%d, want 1", hilbert, v3.NumLeaves())
+		}
+		for x := uint32(0); x <= 3; x++ {
+			for y := uint32(1); y <= 2; y++ {
+				for z := uint32(1); z <= 3; z++ {
+					var c uint64
+					if hilbert {
+						c = hilbertEncode3D(x, y, z)
+					} else {
+						c = mortonEncode3D(x, y, z)
+					}
+					if !v3.MayOverlapCurveRange(0, c, c) {
+						t.Fatalf("hilbert=%v 3D false negative for (%d,%d,%d) code=%d", hilbert, x, y, z, c)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestVSK1ZeroAllocsWarm(t *testing.T) {
 	b, err := NewVSK1Builder(VSK1Config{NumCols: 2, BBoxDims: 2, Hilbert: true})
 	if err != nil {

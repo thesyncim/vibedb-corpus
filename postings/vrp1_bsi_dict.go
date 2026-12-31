@@ -807,19 +807,15 @@ func (v *DictBSIView) FilterIDsWithExceptionsInto(
 		}
 		clear(sc.outBM[:])
 		if len(matchIDs) > 0 && root != nil {
-			bw := v.bsi.BitWidth()
-			minU := uint64(v.bsi.MinBound())
-			keys := sc.inKeys[:0]
-			for _, id := range matchIDs {
-				keys = append(keys, uint64(id)-minU)
-			}
+			keys := appendMappedInKeys(sc.inKeys, matchIDs, v.bsi.MinBound(), v.bsi.MaxBound(), false)
 			sc.inKeys = keys
-			sc.ensureSliceBMs(bw, false)
-			for b := range bw {
-				sc.grpPtrs[b] = resolveChunkBM(&sc.grpBM[b], &v.bsi.slices[b], key, &rp.arrBuf)
+			if len(keys) > 0 {
+				bw := v.bsi.BitWidth()
+				sc.ensureSliceBMs(bw, false)
+				resolveSliceBMs(sc.grpPtrs, sc.grpBM, v.bsi.slices, key, &rp.arrBuf)
+				hasAny := false
+				inChunkBMRecurse(keys, root, bw-1, sc.grpPtrs, sc.lvlBM, &sc.outBM, &hasAny)
 			}
-			hasAny := false
-			inChunkBMRecurse(keys, root, bw-1, sc.grpPtrs, sc.lvlBM, &sc.outBM, &hasAny)
 		}
 		baseLo := uint32(key) << 16
 		baseHi := baseLo + 65536
@@ -870,10 +866,13 @@ func (v *DictBSIView) FilterIDsWithExceptionsInto(
 	sc.remIDs = sc.remIDs[:0]
 	for i := range excCount {
 		id := binary.LittleEndian.Uint32(excRaw[i*8 : i*8+4])
-		cb := binary.LittleEndian.Uint32(excRaw[i*8+4 : i*8+8])
+		if i+1 < excCount && binary.LittleEndian.Uint32(excRaw[(i+1)*8:(i+1)*8+4]) == id {
+			continue
+		}
 		if mask != nil && !mask.Contains(id) {
 			continue
 		}
+		cb := binary.LittleEndian.Uint32(excRaw[i*8+4 : i*8+8])
 		if cb == targetCode {
 			sc.addIDs = append(sc.addIDs, id)
 		} else {
