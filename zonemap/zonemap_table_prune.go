@@ -94,11 +94,11 @@ func ZoneNotNull(col int) LeafZoneExpr {
 // LeafZonePruner holds reusable scratch buffers for zero-alloc compound OR/IN
 // leaf pruning across concurrent readers.
 type LeafZonePruner struct {
-	intMasks  []uint64
-	bytePfx   []uint64
-	byteMasks []uint64
-	orScratch []uint32
-	orSeen    []uint64
+	intMasks       []uint64
+	bytePfx        []uint64
+	byteMasks      []uint64
+	orScratchStack [][]uint32
+	orSeenStack    [][]uint64
 }
 
 // PruneLeavesInto evaluates expr against t and writes surviving candidate leaf
@@ -116,7 +116,7 @@ func (p *LeafZonePruner) PruneLeavesInto(t *LeafZoneTable, dst []uint32, expr Le
 	if t == nil || t.leaves == 0 {
 		return dst[:0]
 	}
-	return p.evalAll(t, dst[:0], expr)
+	return p.evalAll(t, dst[:0], expr, 0)
 }
 
 func intExprRange(expr LeafZoneExpr) (lo, hi int64, valid bool) {
@@ -164,13 +164,30 @@ func filterCandsInPlace(cands []uint32, keep func(uint32) bool) []uint32 {
 	return cands[:write]
 }
 
-func (p *LeafZonePruner) evalAll(t *LeafZoneTable, dst []uint32, expr LeafZoneExpr) []uint32 {
+func (p *LeafZonePruner) orFrame(depth, words int) (seen []uint64, scratch []uint32) {
+	if cap(p.orSeenStack) <= depth {
+		p.orSeenStack = append(p.orSeenStack, make([][]uint64, depth+1-len(p.orSeenStack))...)
+	} else if len(p.orSeenStack) <= depth {
+		p.orSeenStack = p.orSeenStack[:depth+1]
+	}
+	if cap(p.orScratchStack) <= depth {
+		p.orScratchStack = append(p.orScratchStack, make([][]uint32, depth+1-len(p.orScratchStack))...)
+	} else if len(p.orScratchStack) <= depth {
+		p.orScratchStack = p.orScratchStack[:depth+1]
+	}
+	seen = growSlice(p.orSeenStack[depth][:0], words)[:words]
+	clear(seen)
+	p.orSeenStack[depth] = seen
+	return seen, p.orScratchStack[depth][:0]
+}
+
+func (p *LeafZonePruner) evalAll(t *LeafZoneTable, dst []uint32, expr LeafZoneExpr, depth int) []uint32 {
 	switch expr.Op {
 	case LeafZoneOpAnd:
 		if len(expr.Children) == 0 {
 			return appendAllLeaves(dst[:0], t.leaves)
 		}
-		dst = p.evalAll(t, dst[:0], expr.Children[0])
+		dst = p.evalAll(t, dst[:0], expr.Children[0], depth)
 		for i := 1; i < len(expr.Children) && len(dst) > 0; i++ {
 			dst = p.filterCands(t, dst, expr.Children[i])
 		}
@@ -180,20 +197,20 @@ func (p *LeafZonePruner) evalAll(t *LeafZoneTable, dst []uint32, expr LeafZoneEx
 			return dst[:0]
 		}
 		if len(expr.Children) == 1 {
-			return p.evalAll(t, dst[:0], expr.Children[0])
+			return p.evalAll(t, dst[:0], expr.Children[0], depth)
 		}
 		words := (t.leaves + 63) >> 6
-		p.orSeen = growSlice(p.orSeen[:0], words)[:words]
-		clear(p.orSeen)
+		seen, scratch := p.orFrame(depth, words)
 		for i := range expr.Children {
-			cands := p.evalAll(t, p.orScratch[:0], expr.Children[i])
-			p.orScratch = cands
+			cands := p.evalAll(t, scratch[:0], expr.Children[i], depth+1)
+			scratch = cands
 			for _, id := range cands {
-				p.orSeen[id>>6] |= uint64(1) << (id & 63)
+				seen[id>>6] |= uint64(1) << (id & 63)
 			}
 		}
+		p.orScratchStack[depth] = scratch
 		dst = dst[:0]
-		for wi, w := range p.orSeen {
+		for wi, w := range seen {
 			for w != 0 {
 				bit := w & -w
 				id := wi*64 + bits.TrailingZeros64(w)

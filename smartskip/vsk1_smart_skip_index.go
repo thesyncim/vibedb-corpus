@@ -372,17 +372,17 @@ func NewVSK1Builder(cfg VSK1Config) (*VSK1Builder, error) {
 	return &VSK1Builder{cfg: cfg}, nil
 }
 
-func (b *VSK1Builder) encodeCurve(c [3]uint32) uint64 {
+func (b *VSK1Builder) encodeCurveRange(minC, maxC [3]uint32) (uint64, uint64) {
 	if b.cfg.BBoxDims == 2 {
 		if b.cfg.Hilbert {
-			return hilbertEncode2D(c[0], c[1])
+			return hilbertRange2D(minC[0], maxC[0], minC[1], maxC[1])
 		}
-		return mortonEncode2D(c[0], c[1])
+		return mortonEncode2D(minC[0], minC[1]), mortonEncode2D(maxC[0], maxC[1])
 	}
 	if b.cfg.Hilbert {
-		return hilbertEncode3D(c[0], c[1], c[2])
+		return hilbertRange3D(minC, maxC)
 	}
-	return mortonEncode3D(c[0], c[1], c[2])
+	return mortonEncode3D(minC[0], minC[1], minC[2]), mortonEncode3D(maxC[0], maxC[1], maxC[2])
 }
 
 // AddLeaf encodes and appends one leaf's column skip descriptors, Binary-Fuse/XOR
@@ -391,15 +391,19 @@ func (b *VSK1Builder) AddLeaf(leaf VSK1LeafInput) error {
 	if len(leaf.Cols) != b.cfg.NumCols {
 		return ErrVSK1Corrupt
 	}
+	for d := range b.cfg.BBoxDims {
+		if leaf.MinCoord[d] > leaf.MaxCoord[d] {
+			return ErrVSK1Corrupt
+		}
+		if b.cfg.BBoxDims == 3 && leaf.MaxCoord[d] > vsk1MaxCoord3D {
+			return ErrVSK1Corrupt
+		}
+	}
 	b.leaves = append(b.leaves, leaf.RowCount)
 	b.total += uint64(leaf.RowCount)
 
 	if b.cfg.BBoxDims > 0 {
-		cMin := b.encodeCurve(leaf.MinCoord)
-		cMax := b.encodeCurve(leaf.MaxCoord)
-		if cMin > cMax {
-			cMin, cMax = cMax, cMin
-		}
+		cMin, cMax := b.encodeCurveRange(leaf.MinCoord, leaf.MaxCoord)
 		b.bboxes = append(b.bboxes, vsk1BBox{
 			minCode:  cMin,
 			maxCode:  cMax,

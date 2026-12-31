@@ -377,6 +377,47 @@ func TestLeafZoneTablePruneZeroFalseNegatives(t *testing.T) {
 		func(r row) bool {
 			return !r.aNull && ((!r.sNull && r.s == "us-east-1") || (!r.bNull && r.b == 19))
 		})
+	check("or_nested_right", ZoneOr(ZoneIntBetween(0, 0, 50), ZoneOr(ZoneIntBetween(0, 5000, 5050), ZoneIntBetween(0, 15000, 15050))),
+		func(r row) bool {
+			return !r.aNull && ((r.a >= 0 && r.a <= 50) || (r.a >= 5000 && r.a <= 5050) || (r.a >= 15000 && r.a <= 15050))
+		})
+	check("or_nested_both", ZoneOr(
+		ZoneOr(ZoneIntBetween(0, 100, 150), ZoneIntBetween(0, 4000, 4050)),
+		ZoneOr(ZoneIntBetween(0, 9000, 9050), ZoneOr(ZoneIntBetween(0, 12000, 12050), ZoneIntBetween(0, 19900, 19950))),
+	), func(r row) bool {
+		return !r.aNull && ((r.a >= 100 && r.a <= 150) || (r.a >= 4000 && r.a <= 4050) ||
+			(r.a >= 9000 && r.a <= 9050) || (r.a >= 12000 && r.a <= 12050) || (r.a >= 19900 && r.a <= 19950))
+	})
+}
+
+func TestLeafZoneTableNestedOrZeroAllocs(t *testing.T) {
+	tbl, err := NewLeafZoneTable([]LeafZoneColSpec{{Name: "k", Kind: LeafZoneInt}}, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 256 {
+		id := tbl.AppendLeaf()
+		tbl.SetLeafIntRaw(0, id, int64(i), int64(i), ^uint64(0), false, false)
+	}
+	expr := ZoneOr(
+		ZoneIntEq(0, 3),
+		ZoneOr(
+			ZoneIntEq(0, 70),
+			ZoneOr(ZoneIntEq(0, 140), ZoneIntEq(0, 255)),
+		),
+	)
+	var pruner LeafZonePruner
+	dst := make([]uint32, 0, 16)
+	dst = pruner.PruneLeavesInto(tbl, dst[:0], expr)
+	want := []uint32{3, 70, 140, 255}
+	if !slices.Equal(dst, want) {
+		t.Fatalf("nested ZoneOr: got %v, want %v", dst, want)
+	}
+	if n := testing.AllocsPerRun(50, func() {
+		dst = pruner.PruneLeavesInto(tbl, dst[:0], expr)
+	}); n != 0 {
+		t.Fatalf("nested ZoneOr allocs/run = %v, want 0", n)
+	}
 }
 
 func TestLeafZoneTableZeroAllocs(t *testing.T) {

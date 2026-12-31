@@ -86,6 +86,106 @@ func TestVSK1CurveBijectionAndLocality(t *testing.T) {
 	}
 }
 
+func TestVSK1HilbertRangeExact(t *testing.T) {
+	// Exhaustive 2D check over all boxes in an 8x8 grid.
+	for x0 := uint32(0); x0 < 8; x0++ {
+		for x1 := x0; x1 < 8; x1++ {
+			for y0 := uint32(0); y0 < 8; y0++ {
+				for y1 := y0; y1 < 8; y1++ {
+					gotMin, gotMax := hilbertRange2D(x0, x1, y0, y1)
+					wantMin, wantMax := uint64(math.MaxUint64), uint64(0)
+					for x := x0; x <= x1; x++ {
+						for y := y0; y <= y1; y++ {
+							c := hilbertEncode2D(x, y)
+							wantMin = min(wantMin, c)
+							wantMax = max(wantMax, c)
+						}
+					}
+					if gotMin != wantMin || gotMax != wantMax {
+						t.Fatalf("hilbertRange2D([%d..%d]x[%d..%d]) = [%d,%d], want [%d,%d]",
+							x0, x1, y0, y1, gotMin, gotMax, wantMin, wantMax)
+					}
+				}
+			}
+		}
+	}
+
+	// Full 2D domain check.
+	if lo, hi := hilbertRange2D(0, math.MaxUint32, 0, math.MaxUint32); lo != 0 || hi != math.MaxUint64 {
+		t.Fatalf("full 2D range = [%d,%d], want [0,MaxUint64]", lo, hi)
+	}
+
+	// Exhaustive 3D check over all boxes in a 4x4x4 cube.
+	for x0 := uint32(0); x0 < 4; x0++ {
+		for x1 := x0; x1 < 4; x1++ {
+			for y0 := uint32(0); y0 < 4; y0++ {
+				for y1 := y0; y1 < 4; y1++ {
+					for z0 := uint32(0); z0 < 4; z0++ {
+						for z1 := z0; z1 < 4; z1++ {
+							minC := [3]uint32{x0, y0, z0}
+							maxC := [3]uint32{x1, y1, z1}
+							gotMin, gotMax := hilbertRange3D(minC, maxC)
+							wantMin, wantMax := uint64(math.MaxUint64), uint64(0)
+							for x := x0; x <= x1; x++ {
+								for y := y0; y <= y1; y++ {
+									for z := z0; z <= z1; z++ {
+										c := hilbertEncode3D(x, y, z)
+										wantMin = min(wantMin, c)
+										wantMax = max(wantMax, c)
+									}
+								}
+							}
+							if gotMin != wantMin || gotMax != wantMax {
+								t.Fatalf("hilbertRange3D(%v..%v) = [%d,%d], want [%d,%d]",
+									minC, maxC, gotMin, gotMax, wantMin, wantMax)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// Full 3D domain check.
+	const max3D = uint64(1)<<63 - 1
+	if lo, hi := hilbertRange3D([3]uint32{}, [3]uint32{vsk1MaxCoord3D, vsk1MaxCoord3D, vsk1MaxCoord3D}); lo != 0 || hi != max3D {
+		t.Fatalf("full 3D range = [%d,%d], want [0,%d]", lo, hi, max3D)
+	}
+
+	// High-bit 3D random boxes: every sampled point must lie inside [lo, hi],
+	// and point boxes must be exact.
+	rng := rand.New(rand.NewSource(73))
+	for range 200 {
+		var minC, maxC [3]uint32
+		for d := range 3 {
+			a := rng.Uint32() & vsk1MaxCoord3D
+			b := rng.Uint32() & vsk1MaxCoord3D
+			if a > b {
+				a, b = b, a
+			}
+			minC[d], maxC[d] = a, b
+		}
+		lo, hi := hilbertRange3D(minC, maxC)
+		if lo > hi || hi > max3D {
+			t.Fatalf("invalid 3D range [%d,%d]", lo, hi)
+		}
+		for range 32 {
+			var p [3]uint32
+			for d := range 3 {
+				span := uint64(maxC[d] - minC[d])
+				p[d] = minC[d] + uint32(rng.Int63n(int64(span)+1))
+			}
+			c := hilbertEncode3D(p[0], p[1], p[2])
+			if c < lo || c > hi {
+				t.Fatalf("3D point %v (code=%d) outside range [%d,%d] for box %v..%v", p, c, lo, hi, minC, maxC)
+			}
+		}
+		if pl, ph := hilbertRange3D(minC, minC); pl != ph || pl != hilbertEncode3D(minC[0], minC[1], minC[2]) {
+			t.Fatalf("3D singleton range mismatch for %v", minC)
+		}
+	}
+}
+
 // mortonDecode2D is the exact inverse of mortonEncode2D.
 func mortonDecode2D(code uint64) (x, y uint32) {
 	return mortonCompact2(code), mortonCompact2(code >> 1)

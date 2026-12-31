@@ -479,3 +479,111 @@ func TestFilterIDsWithExceptionsInto(t *testing.T) {
 		})
 	}
 }
+
+func TestFilterIDsWithExceptionsOutOfRangeAndDuplicates(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rows int
+	}{
+		{"single_chunk", 128},
+		{"multi_chunk", 70000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dict := [][]byte{[]byte("a"), []byte("b"), []byte("c"), []byte("d")}
+			vals := make([][]byte, tc.rows)
+			valid := make([]bool, tc.rows)
+			for i := range tc.rows {
+				if i%13 == 0 {
+					continue
+				}
+				vals[i] = dict[i%len(dict)]
+				valid[i] = true
+			}
+			var sc DictBSIScratch
+			raw, err := BuildDictBSIInto(nil, vals, valid, 0, &sc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var v DictBSIView
+			if err := OpenVBD1Into(raw, &v); err != nil {
+				t.Fatal(err)
+			}
+
+			// Out-of-range dict IDs must not underflow and match non-null rows.
+			for _, q := range []struct {
+				name     string
+				matchIDs []int64
+				wantIDs  map[int]bool
+			}{
+				{"all_below", []int64{-5, -1}, map[int]bool{}},
+				{"all_above", []int64{4, 99}, map[int]bool{}},
+				{"mixed_oob", []int64{-1, 2, 10}, map[int]bool{2: true}},
+			} {
+				dst, err := v.FilterIDsWithExceptionsInto(nil, uint32(tc.rows), q.matchIDs, 7, nil, nil, &sc)
+				if err != nil {
+					t.Fatalf("%s: %v", q.name, err)
+				}
+				got := collectVRP1IDs(t, dst)
+				var want []uint32
+				for i := range tc.rows {
+					if valid[i] && q.wantIDs[i%len(dict)] {
+						want = append(want, uint32(i))
+					}
+				}
+				if !slices.Equal(got, want) {
+					t.Fatalf("%s: got %d ids, want %d ids", q.name, len(got), len(want))
+				}
+			}
+
+			// Duplicate rowID exceptions: last entry wins on both single- and multi-chunk paths.
+			const targetCode = uint32(7)
+			excRows := []struct {
+				id uint32
+				cb uint32
+			}{
+				// Row 1 (match "b"): set then clear -> must be cleared.
+				{1, targetCode},
+				{1, targetCode + 1},
+				// Row 2 (non-match "c"): clear then set -> must be set.
+				{2, targetCode + 1},
+				{2, targetCode},
+				// Row 4 (non-match "a"): set, clear, set -> must be set.
+				{4, targetCode},
+				{4, targetCode + 2},
+				{4, targetCode},
+				// Row 5 (match "b"): clear, set, clear -> must be cleared.
+				{5, targetCode + 1},
+				{5, targetCode},
+				{5, targetCode + 3},
+			}
+			excRaw := make([]byte, len(excRows)*8)
+			excMap := make(map[uint32]uint32)
+			for i, e := range excRows {
+				binary.LittleEndian.PutUint32(excRaw[i*8:], e.id)
+				binary.LittleEndian.PutUint32(excRaw[i*8+4:], e.cb)
+				excMap[e.id] = e.cb
+			}
+			dst, err := v.FilterIDsWithExceptionsInto(nil, uint32(tc.rows), []int64{1}, targetCode, excRaw, nil, &sc)
+			if err != nil {
+				t.Fatalf("dup exc: %v", err)
+			}
+			got := collectVRP1IDs(t, dst)
+			var want []uint32
+			for i := range tc.rows {
+				id := uint32(i)
+				if cb, ok := excMap[id]; ok {
+					if cb == targetCode {
+						want = append(want, id)
+					}
+					continue
+				}
+				if valid[i] && i%len(dict) == 1 {
+					want = append(want, id)
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("dup exc: got %d ids, want %d ids", len(got), len(want))
+			}
+		})
+	}
+}
