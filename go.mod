@@ -13,5 +13,5 @@ require (
 
 require (
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
-	github.com/thesyncim/vibemem v0.6.3 // indirect
+	github.com/thesyncim/vibemem v0.6.4 // indirect
 )
